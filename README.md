@@ -76,3 +76,41 @@ When a user navigates, the framework performs a "Handshake" with your component'
     - Sets `active-route` and `app-path` attributes on the new target.
     - Sets `active` and `appPath` property on the new target.
     - Dispatches `app-route-change` event on the new target.
+
+## Host endpoints (`AppMeta`)
+
+`AppMeta` reads endpoint paths from the `<meta name="kdex-ui">` tag the host renders. For each endpoint it reads the attribute a current host emits, then the older name, then the default path:
+
+|Property|Attribute (current, then legacy)|Default|
+|---|---|---|
+|`checkEndpoint`|`data-path-check`, `data-check-endpoint`|`/-/check`|
+|`loginEndpoint`|`data-path-login`, `data-login-endpoint`|`/-/login`|
+|`logoutEndpoint`|`data-path-logout`, `data-logout-endpoint`|`/-/logout`|
+|`navigationEndpoint`|`data-navigation-endpoint`|`/-/navigation`|
+|`pathSeparator`|`data-path-separator`|`/-/`|
+|`schemaEndpoint`|`data-openapi-endpoint`, `data-schema-endpoint`|`/-/openapi`|
+|`stateEndpoint`|`data-path-state`, `data-state-endpoint`|`/-/state`|
+|`translationEndpoint`|`data-path-translations`, `data-translation-endpoint`|`/-/translation`|
+
+Host values may be templates (for example `/-/translation/{l10n}`).
+
+### `check()`
+
+`check(...checks)` posts entitlement strings to the host's `/-/check` endpoint and reports which ones the signed-in caller holds a grant for. A check is `<resource>:<resourceName>:<verb>` or, scoped to a context, `<ctxRes>:<ctxName>@<resource>:<resourceName>:<verb>`.
+
+```javascript
+import { check, CheckError } from '@kdex-tech/ui';
+
+try {
+  const result = await check('pages:home:read', 'vector_stores:main@tags:urgent:read');
+  result.passed;                     // checks the caller holds a grant for
+  result.unsupported;                // checks the host could not evaluate
+  result.allowed('pages:home:read'); // true when the check is in `passed`
+} catch (err) {
+  if (err instanceof CheckError && err.status === 401) {
+    // the host rejected the request as unauthenticated
+  }
+}
+```
+
+A non-2xx response throws a `CheckError` whose `status` is the HTTP status.

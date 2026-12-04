@@ -16,14 +16,28 @@ class AppMeta {
       throw new Error('kdex-ui meta tag not found');
     }
 
-    this.checkEndpoint = kdexUIMeta.getAttribute('data-check-endpoint') || '/-/check';
-    this.loginEndpoint = kdexUIMeta.getAttribute('data-login-endpoint') || '/-/login';
-    this.logoutEndpoint = kdexUIMeta.getAttribute('data-logout-endpoint') || '/-/logout';
-    this.navigationEndpoint = kdexUIMeta.getAttribute('data-navigation-endpoint') || '/-/navigation';
-    this.pathSeparator = kdexUIMeta.getAttribute('data-path-separator') || '/-/';
-    this.schemaEndpoint = kdexUIMeta.getAttribute('data-schema-endpoint') || '/-/schema';
-    this.stateEndpoint = kdexUIMeta.getAttribute('data-state-endpoint') || '/-/state';
-    this.translationEndpoint = kdexUIMeta.getAttribute('data-translation-endpoint') || '/-/translation';
+    // Each endpoint reads the attribute a current host emits first, then the
+    // legacy name (older hosts), then the path the host serves by default.
+    // Some host values are templates, e.g. "/-/translation/{l10n}".
+    const attr = (...names: string[]): string | undefined => {
+      for (const name of names) {
+        const value = kdexUIMeta.getAttribute(name);
+        if (value) {
+          return value;
+        }
+      }
+      return undefined;
+    };
+
+    this.checkEndpoint = attr('data-path-check', 'data-check-endpoint') || '/-/check';
+    this.loginEndpoint = attr('data-path-login', 'data-login-endpoint') || '/-/login';
+    this.logoutEndpoint = attr('data-path-logout', 'data-logout-endpoint') || '/-/logout';
+    this.navigationEndpoint = attr('data-navigation-endpoint') || '/-/navigation';
+    this.pathSeparator = attr('data-path-separator') || '/-/';
+    // The host serves its OpenAPI document at /-/openapi; it has no /-/schema.
+    this.schemaEndpoint = attr('data-openapi-endpoint', 'data-schema-endpoint') || '/-/openapi';
+    this.stateEndpoint = attr('data-path-state', 'data-state-endpoint') || '/-/state';
+    this.translationEndpoint = attr('data-path-translations', 'data-translation-endpoint') || '/-/translation';
 
     this.collectiveEndpoints = [
       this.checkEndpoint,
@@ -36,24 +50,35 @@ class AppMeta {
     ]
   }
 
-  async check(...tuples: {
-    action: string;
-    resource: string;
-  }[]
-  ): Promise<{
-    resource: string;
-    allowed: boolean;
-    error: string | undefined;
-  }[]> {
+  /**
+   * Asks the host which of the given entitlement strings the caller holds.
+   * Each check is `<resource>:<resourceName>:<verb>` or the contextual
+   * `<ctxRes>:<ctxName>@<resource>:<resourceName>:<verb>`. Strings the host
+   * cannot evaluate come back in `unsupported` and are never `allowed`.
+   * Throws a CheckError carrying the HTTP status on a non-2xx response.
+   */
+  async check(...checks: string[]): Promise<CheckResult> {
     const response = await fetch(
       this.checkEndpoint,
       {
-        body: JSON.stringify(tuples),
+        body: JSON.stringify({ checks }),
         credentials: "same-origin",
+        headers: { 'Content-Type': 'application/json' },
         method: 'POST',
       }
     );
-    return await response.json();
+    if (!response.ok) {
+      throw new CheckError(response.status, `check failed: HTTP ${response.status} ${response.statusText}`.trim());
+    }
+    const body: { passed?: string[]; unsupported?: string[] } = await response.json();
+    const passed = body.passed ?? [];
+    const unsupported = body.unsupported ?? [];
+    const passedSet = new Set(passed);
+    return {
+      passed,
+      unsupported,
+      allowed: (check: string) => passedSet.has(check),
+    };
   }
 
   async userState(): Promise<UserState | undefined> {
@@ -117,12 +142,32 @@ type UserState = {                 // OIDC SCOPE
   roles: Array<string>;            // custom
 } & Record<string, any>;
 
+/** The result of AppMeta.check(): the host's response plus a lookup. */
+type CheckResult = {
+  /** Checks the caller holds a grant for. */
+  passed: string[];
+  /** Checks the host could not evaluate (malformed, over a limit, ...). */
+  unsupported: string[];
+  /** True when `check` is in `passed`. */
+  allowed(check: string): boolean;
+};
+
+/** Thrown by AppMeta.check() on a non-2xx response; `status` is the HTTP status. */
+class CheckError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = 'CheckError';
+  }
+}
+
 const appMeta = new AppMeta();
 const check = appMeta.check.bind(appMeta);
 const userState = appMeta.userState.bind(appMeta);
 
 export {
   AppMeta,
+  CheckError,
+  CheckResult,
   UserState,
   appMeta,
   check,
