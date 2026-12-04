@@ -19,8 +19,9 @@ class AppRouter {
 
     if (link && link.href.startsWith(window.location.origin + this.basepath() + appMeta.pathSeparator)) {
       const url = new URL(link.href);
-      // also make sure link.href path is not in appMeta.collectiveEndpoints
-      if (appMeta.collectiveEndpoints.includes(url.pathname)) {
+      // also make sure link.href path is not one of the host's endpoints
+      // (templated ones, e.g. /-/translation/{l10n}, match by prefix)
+      if (appMeta.isCollectiveEndpoint(url.pathname)) {
         return
       }
 

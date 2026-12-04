@@ -51,6 +51,19 @@ class AppMeta {
   }
 
   /**
+   * True when `pathname` is one of the host's own endpoints, which the router
+   * must leave to the browser. A templated endpoint such as
+   * "/-/translation/{l10n}" matches any path that starts with its static
+   * prefix ("/-/translation/"); a plain endpoint matches exactly.
+   */
+  isCollectiveEndpoint(pathname: string): boolean {
+    return this.collectiveEndpoints.some((endpoint) => {
+      const brace = endpoint.indexOf('{');
+      return brace < 0 ? pathname === endpoint : pathname.startsWith(endpoint.slice(0, brace));
+    });
+  }
+
+  /**
    * Asks the host which of the given entitlement strings the caller holds.
    * Each check is `<resource>:<resourceName>:<verb>` or the contextual
    * `<ctxRes>:<ctxName>@<resource>:<resourceName>:<verb>`. Strings the host
@@ -70,7 +83,13 @@ class AppMeta {
     if (!response.ok) {
       throw new CheckError(response.status, `check failed: HTTP ${response.status} ${response.statusText}`.trim());
     }
-    const body: { passed?: string[]; unsupported?: string[] } = await response.json();
+    let body: { passed?: string[]; unsupported?: string[] };
+    try {
+      body = await response.json();
+    } catch {
+      // A proxy or captive portal can answer 2xx with HTML; keep the CheckError contract.
+      throw new CheckError(response.status, 'check failed: invalid response body');
+    }
     const passed = body.passed ?? [];
     const unsupported = body.unsupported ?? [];
     const passedSet = new Set(passed);

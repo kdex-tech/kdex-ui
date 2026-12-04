@@ -110,6 +110,26 @@ describe('AppMeta', () => {
     expect(m.collectiveEndpoints).toContain('/-/check');
   });
 
+  it('matches templated endpoints by the prefix before the first {', () => {
+    withMeta(HOST_ATTRS);
+    const m = new AppMeta();
+    expect(m.isCollectiveEndpoint('/-/translation/en')).toBe(true);
+    expect(m.isCollectiveEndpoint('/-/navigation/main/en/docs')).toBe(true);
+    expect(m.isCollectiveEndpoint('/-/check')).toBe(true);
+    expect(m.isCollectiveEndpoint('/-/login')).toBe(true);
+    // A plain endpoint still matches exactly, not as a prefix.
+    expect(m.isCollectiveEndpoint('/-/checkout')).toBe(false);
+    expect(m.isCollectiveEndpoint('/-/login/extra')).toBe(false);
+    expect(m.isCollectiveEndpoint('/-/main/app-1/translation/en')).toBe(false);
+  });
+
+  it('matches bare (untemplated) endpoints exactly', () => {
+    withMeta({});
+    const m = new AppMeta();
+    expect(m.isCollectiveEndpoint('/-/translation')).toBe(true);
+    expect(m.isCollectiveEndpoint('/-/translation/en')).toBe(false);
+  });
+
   it('falls back to paths the host serves when no attribute is set', () => {
     withMeta({});
     const m = new AppMeta();
@@ -169,6 +189,21 @@ describe('AppMeta', () => {
     expect(err).toBeInstanceOf(Error);
     expect(err.status).toBe(status);
     expect(err.message).toContain(String(status));
+  });
+
+  it('throws a CheckError when a 2xx response body is not JSON', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      json: () => Promise.reject(new SyntaxError('Unexpected token < in JSON')),
+    } as Response);
+
+    const err = await check('pages:home:read').catch((e) => e);
+
+    expect(err).toBeInstanceOf(CheckError);
+    expect(err.status).toBe(200);
+    expect(err.message).toContain('invalid response body');
   });
 
   it('should call fetch for userState method', async () => {

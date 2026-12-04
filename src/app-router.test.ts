@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { appMeta } from './app-meta';
 import { appRouter, navigate } from './app-route';
 
 describe('AppRouter', () => {
@@ -167,6 +168,69 @@ describe('AppRouter', () => {
     
     expect(pushStateSpy).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
+  });
+
+  it.each([
+    '/-/translation/en',
+    '/-/navigation/main/en/docs',
+  ])('should not intercept links into a templated host endpoint (%s)', (path) => {
+    vi.stubGlobal('location', {
+      pathname: '/',
+      origin: 'http://localhost'
+    });
+    // The templates a current host emits (data-path-translations and
+    // data-navigation-endpoint); the setup meta tag carries bare legacy values.
+    const templates = ['/-/translation/{l10n}', '/-/navigation/{name}/{l10n}/{basePathMinusLeadingSlash...}'];
+    appMeta.collectiveEndpoints.push(...templates);
+    try {
+      const pushStateSpy = vi.spyOn(window.history, 'pushState');
+
+      const link = document.createElement('a');
+      link.href = `http://localhost${path}`;
+      document.body.appendChild(link);
+
+      const event = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        composed: true
+      });
+
+      link.dispatchEvent(event);
+
+      expect(pushStateSpy).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    } finally {
+      appMeta.collectiveEndpoints.splice(-templates.length);
+    }
+  });
+
+  it('should still intercept app links when the host endpoints are templated', () => {
+    vi.stubGlobal('location', {
+      pathname: '/',
+      origin: 'http://localhost'
+    });
+    const templates = ['/-/translation/{l10n}'];
+    appMeta.collectiveEndpoints.push(...templates);
+    try {
+      const pushStateSpy = vi.spyOn(window.history, 'pushState');
+
+      const link = document.createElement('a');
+      link.href = 'http://localhost/-/main/app-1/translation/en';
+      document.body.appendChild(link);
+
+      const event = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        composed: true
+      });
+
+      link.dispatchEvent(event);
+
+      expect(pushStateSpy).toHaveBeenCalledWith({}, '', '/-/main/app-1/translation/en');
+      expect(event.defaultPrevented).toBe(true);
+    } finally {
+      appMeta.collectiveEndpoints.splice(-templates.length);
+    }
   });
 
   it('should trigger navigation on manual pushState', () => {

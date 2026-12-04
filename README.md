@@ -113,4 +113,8 @@ try {
 }
 ```
 
-A non-2xx response throws a `CheckError` whose `status` is the HTTP status.
+A non-2xx response throws a `CheckError` whose `status` is the HTTP status, as does a 2xx response whose body is not JSON.
+
+`check()` sends all its strings in one request. The host evaluates at most 256 per request; any beyond that come back in `unsupported`.
+
+The router leaves links to the host's own endpoints to the browser. A templated endpoint such as `/-/translation/{l10n}` covers every path under its prefix before the first `{` (`/-/translation/en`); a plain endpoint matches exactly.
