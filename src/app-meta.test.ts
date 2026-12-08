@@ -221,6 +221,22 @@ describe('AppMeta', () => {
     expect(result).toEqual(mockUser);
   });
 
+  it('should accept userState without entitlements or roles', async () => {
+    // Since host-manager v0.36.0 the grants are absent when the credential
+    // lacks the entitlements/roles scope.
+    const mockUser = { sub: 'user1', email: 'user@example.com' };
+    global.fetch = vi.fn().mockResolvedValue({
+      status: 200,
+      json: () => Promise.resolve(mockUser)
+    } as Response);
+
+    const result = await userState();
+
+    expect(result).toEqual(mockUser);
+    expect(result?.entitlements).toBeUndefined();
+    expect(result?.roles).toBeUndefined();
+  });
+
   it('should return undefined for userState when 401 Unauthorized', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       status: 401

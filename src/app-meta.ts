@@ -156,9 +156,12 @@ type UserState = {                 // OIDC SCOPE
   phone_number?: string;           // phone
   phone_number_verified?: boolean; // phone
 
-  // Custom claims
-  entitlements: Array<string>;      // custom
-  roles: Array<string>;            // custom
+  // Host-resolved grants (not token claims). /-/state reports the host's
+  // live-resolved grants. They are absent when the credential lacks the
+  // `entitlements` / `roles` scope, and empty when a live lookup failed.
+  // Use AppMeta.check() (/-/check) for grant decisions.
+  entitlements?: Array<string>;     // host grants
+  roles?: Array<string>;            // host grants
 } & Record<string, any>;
 
 /** The result of AppMeta.check(): the host's response plus a lookup. */
